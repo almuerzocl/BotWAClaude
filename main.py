@@ -30,6 +30,17 @@ WHATSAPP_PHONE_ID      = os.environ["WHATSAPP_PHONE_NUMBER_ID"]
 WHATSAPP_VERIFY_TOKEN  = os.environ["WHATSAPP_VERIFY_TOKEN"]
 GOOGLE_SHEETS_ID       = os.environ["GOOGLE_SHEETS_ID"]
 GOOGLE_SERVICE_ACCOUNT = os.environ["GOOGLE_SERVICE_ACCOUNT_JSON"]
+# App Secret de la app de Meta (Configuración de la app → Básica). Obligatorio:
+# sin él no arranca, así un despliegue mal configurado nunca deja el webhook abierto.
+WHATSAPP_APP_SECRET    = os.environ["WHATSAPP_APP_SECRET"]
+MAX_WEBHOOK_BYTES      = 1_000_000
+
+def _firma_valida(raw: bytes, cabecera: str | None) -> bool:
+    """Valida X-Hub-Signature-256 (HMAC-SHA256 del cuerpo con el App Secret)."""
+    if not cabecera or not cabecera.startswith("sha256="):
+        return False
+    esperada = hmac.new(WHATSAPP_APP_SECRET.encode(), raw, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(esperada, cabecera[len("sha256="):].strip().lower())
 
 # Bandeja manual (opcional): si INBOX_PASSWORD no está definida, la interfaz queda deshabilitada.
 INBOX_PASSWORD = os.environ.get("INBOX_PASSWORD", "")
@@ -552,8 +563,19 @@ async def verify(request: Request):
 
 @app.post("/webhook")
 async def receive(request: Request, background_tasks: BackgroundTasks):
-    body = await request.json()
-    logger.info(f"Payload: {json.dumps(body)[:300]}")
+    # Meta firma el cuerpo EXACTO recibido: se verifica antes de interpretarlo.
+    raw = await request.body()
+    if len(raw) > MAX_WEBHOOK_BYTES:
+        raise HTTPException(status_code=413, detail="Cuerpo demasiado grande")
+    if not _firma_valida(raw, request.headers.get("x-hub-signature-256")):
+        logger.warning("Webhook rechazado: firma ausente o inválida")
+        raise HTTPException(status_code=403, detail="Firma inválida")
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="JSON inválido")
+    # No se registra el contenido (teléfonos y mensajes son datos personales).
+    logger.info(f"Webhook firmado OK ({len(raw)} bytes)")
 
     try:
         entry    = body["entry"][0]
@@ -585,7 +607,8 @@ async def receive(request: Request, background_tasks: BackgroundTasks):
 
     except Exception as e:
         logger.exception(f"Error procesando webhook: {e}")
-        return {"status": "error", "detail": str(e)}
+        # 200 genérico: Meta reintenta ante errores, y el detalle interno no se expone.
+        return {"status": "error"}
 
 @app.get("/")
 async def health():

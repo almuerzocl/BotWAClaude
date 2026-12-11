@@ -21,7 +21,8 @@ render.yaml       ← configuración deploy Render.com
 | `ANTHROPIC_API_KEY` | Desde console.anthropic.com |
 | `WHATSAPP_TOKEN` | Token de acceso permanente Meta |
 | `WHATSAPP_PHONE_NUMBER_ID` | ID del número en Meta Business |
-| `WHATSAPP_VERIFY_TOKEN` | String que tú defines (ej: `almuerzo2024`) |
+| `WHATSAPP_VERIFY_TOKEN` | String que tú defines |
+| `WHATSAPP_APP_SECRET` | App Secret de la app de Meta (Configuración → Básica). **Obligatorio**: el webhook rechaza (403) todo POST sin firma `X-Hub-Signature-256` válida |
 | `GOOGLE_SHEETS_ID` | `1mYVizMR567guLlUAkzYyiTdasLL2j2feIyfY37rUTOs` |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | JSON completo de Service Account de Google |
 | `INBOX_PASSWORD` | Contraseña de la bandeja manual `/inbox` (si no se define, la bandeja queda deshabilitada) |
